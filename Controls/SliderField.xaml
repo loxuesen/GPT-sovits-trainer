@@ -1,0 +1,23 @@
+<UserControl x:Class="GsvTrainer.Controls.SliderField"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+    <StackPanel>
+        <TextBlock Text="{Binding Label, ElementName=Root}" Style="{StaticResource FieldLabel}" />
+        <Grid Margin="0,3,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="68" />
+            </Grid.ColumnDefinitions>
+            <!--
+                这里刻意不给 Slider 挂任何绑定：它的取值全部由代码单向写入。
+                双向绑定会在激活期间（此时 Min/Max 尚未解析完）把 Slider 自带的钳制结果
+                回写进模型，把用户的参数改坏。
+            -->
+            <Slider x:Name="Track" Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center"
+                    IsSnapToTickEnabled="True" />
+            <TextBox x:Name="ValueBox" Grid.Column="1" TextAlignment="Center"
+                     VerticalAlignment="Center" VerticalContentAlignment="Center" />
+        </Grid>
+    </StackPanel>
+</UserControl>

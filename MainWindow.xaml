@@ -1,0 +1,493 @@
+<Window x:Class="GsvTrainer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:GsvTrainer.Controls"
+        Title="GPT-SoVITS 角色训练流水线"
+        Height="880" Width="1360"
+        MinHeight="680" MinWidth="1120"
+        Background="{StaticResource PageBackground}"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <Style x:Key="FieldBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Margin" Value="0,2" />
+        </Style>
+        <Style x:Key="FieldCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Margin" Value="0,2" />
+        </Style>
+        <Style x:Key="FieldRow" TargetType="StackPanel">
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="{StaticResource PageBackground}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="240" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="220" MinHeight="90" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶部：安装目录与显卡 -->
+        <Border Grid.Row="0" Background="{StaticResource PanelBackground}"
+                BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal">
+                    <TextBlock Text="GPT-SoVITS" Style="{StaticResource Muted}" Margin="0,0,10,0" />
+                    <TextBlock x:Name="InstallPathText" FontWeight="Bold"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource GhostButton}" Content="打开 WebUI" Click="OnOpenWebUiClick"
+                            ToolTip="启动 GPT-SoVITS 自带的 WebUI。不要与训练队列同时跑，两者都会用到 TEMP 目录。" />
+                    <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="导入模型"
+                            Click="OnImportModelClick"
+                            ToolTip="把现成的 .ckpt / .pth 复制到对应版本的权重目录，之后 WebUI 与推理界面即可选到。" />
+                    <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="重新检测显卡" Click="OnReprobeGpuClick" />
+                    <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="打开安装目录"
+                            Click="OnOpenInstallClick" />
+                    <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="更换安装目录"
+                            Click="OnChangeInstallClick" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,7,0,0">
+                    <TextBlock Text="独立显卡" Style="{StaticResource Muted}" Margin="0,0,10,0" />
+                    <TextBlock x:Name="GpuText" FontWeight="Bold" Text="检测中…" />
+                    <TextBlock x:Name="GpuHintText" Style="{StaticResource Muted}" Margin="12,0,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 中部：参数 + 队列 -->
+        <Grid Grid.Row="1" Margin="14,12,14,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="520" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="450" MinWidth="380" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 训练期间锁住参数的提示。放在参数控件之外，被禁用的控件不会把它一起变灰。 -->
+                <Border x:Name="LockBanner" Grid.Row="0" Visibility="Collapsed" Margin="0,0,0,10"
+                        Background="#3A2A12" BorderBrush="{StaticResource AccentBrush}"
+                        BorderThickness="1" CornerRadius="4" Padding="12,8">
+                    <TextBlock Foreground="{StaticResource AccentHover}" TextWrapping="Wrap"
+                               Text="队列正在执行，参数已锁定；停止队列后即可继续调整。" />
+                </Border>
+
+                <!-- 版本与显卡选择 -->
+                <Border x:Name="VersionPanel" Grid.Row="1" Background="{StaticResource PanelBackground}"
+                        BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+                        CornerRadius="4" Padding="12" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="训练模型版本" Style="{StaticResource Muted}"
+                                   Margin="0,0,10,0" />
+                        <ComboBox x:Name="VersionCombo" Grid.Row="0" Grid.Column="1"
+                                  Style="{StaticResource FieldCombo}"
+                                  SelectionChanged="OnVersionChanged" />
+
+                        <TextBlock Grid.Row="0" Grid.Column="3" Text="GPU 卡号" Style="{StaticResource Muted}"
+                                   Margin="0,0,10,0" />
+                        <TextBox x:Name="GpuNumbersBox" Grid.Row="0" Grid.Column="4" Width="96"
+                                 HorizontalAlignment="Left" Style="{StaticResource FieldBox}"
+                                 Text="{Binding GpuNumbers, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="多个显卡用 - 分隔，例如 0-1。留空表示不使用显卡。" />
+
+                        <TextBlock x:Name="VersionSummaryText" Grid.Row="1" Grid.ColumnSpan="5"
+                                   Style="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+
+                <TabControl x:Name="MainTabs" Grid.Row="2" Background="{StaticResource PanelBackground}"
+                            BorderBrush="{StaticResource PanelBorder}" Foreground="{StaticResource ForegroundBrush}">
+
+                    <!-- 语音识别 -->
+                    <TabItem Header="语音识别">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                           Text="对每个任务已切好的语音片段做批量转写，生成 GPT-SoVITS 需要的 .list 标注文件。首次使用某个模型尺寸时会自动下载，请保持联网。" />
+
+                                <StackPanel Style="{StaticResource FieldRow}">
+                                    <TextBlock Text="标注输出文件夹路径" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Style="{StaticResource FieldBox}"
+                                             Text="{Binding AsrOutputDir, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Style="{StaticResource Muted}"
+                                               Text="相对路径按 GPT-SoVITS 根目录解析，默认 output/asr_opt" />
+                                </StackPanel>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Style="{StaticResource FieldRow}">
+                                        <TextBlock Text="ASR 模型" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="AsrModelCombo" Style="{StaticResource FieldCombo}"
+                                                  SelectedValuePath="Value" SelectionChanged="OnAsrModelChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Style="{StaticResource FieldRow}">
+                                        <TextBlock Text="ASR 模型尺寸" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="AsrSizeCombo" Style="{StaticResource FieldCombo}"
+                                                  SelectedValuePath="Value" SelectionChanged="OnAsrOptionChanged" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Style="{StaticResource FieldRow}">
+                                        <TextBlock Text="ASR 语言设置" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="AsrLanguageCombo" Style="{StaticResource FieldCombo}"
+                                                  SelectedValuePath="Value" SelectionChanged="OnAsrOptionChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Style="{StaticResource FieldRow}">
+                                        <TextBlock Text="数据类型精度" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="AsrPrecisionCombo" Style="{StaticResource FieldCombo}"
+                                                  SelectedValuePath="Value" SelectionChanged="OnAsrOptionChanged" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- 1A 训练集格式化 -->
+                    <TabItem Header="1A 训练集格式化">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                           Text="一键三连：文本分词与 BERT 特征提取 → 语音自监督特征提取 → 语义 Token 提取。v2Pro / v2ProPlus 会自动补跑说话人向量提取。三个子步骤都按 GPU 卡号并行，每个卡号一个进程。" />
+
+                                <StackPanel Style="{StaticResource FieldRow}">
+                                    <TextBlock Text="预训练中文 BERT 模型路径" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Style="{StaticResource FieldBox}"
+                                             Text="{Binding BertDir, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Style="{StaticResource FieldRow}">
+                                    <TextBlock Text="预训练 SSL 模型路径" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Style="{StaticResource FieldBox}"
+                                             Text="{Binding SslDir, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Style="{StaticResource FieldRow}">
+                                    <TextBlock Text="预训练 SoVITS-s2 模型路径" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Style="{StaticResource FieldBox}"
+                                             Text="{Binding S2GPath, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                               Text="仅用于从权重里读取声学配置，切换版本后会自动改成该版本的默认值。" />
+                                </StackPanel>
+
+                                <CheckBox Margin="0,10,0,0" Content="跳过已经产出结果的分步"
+                                          IsChecked="{Binding SkipFinishedSteps}"
+                                          ToolTip="中断后重新开始同一个角色时，已经算好的特征不会重复计算。" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- SoVITS 训练 -->
+                    <TabItem Header="SoVITS 训练">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                           Text="训练音色模型，产物写入 SoVITS_weights_* 目录。取值范围与原版 WebUI 完全一致。" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:SliderField Grid.Column="0" Label="每张显卡的 batch_size"
+                                                          Minimum="1" Maximum="{Binding SovitsBatchMax}" Step="1"
+                                                          Value="{Binding SovitsBatchSize, Mode=TwoWay}" />
+                                    <controls:SliderField Grid.Column="2" Label="总训练轮数 total_epoch，不建议太高"
+                                                          Minimum="1" Maximum="{Binding SovitsEpochMax}" Step="1"
+                                                          Value="{Binding SovitsTotalEpoch, Mode=TwoWay}" />
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- 文本模块学习率与 LoRA 秩按版本二选一，与原版一致。 -->
+                                    <controls:SliderField Grid.Column="0" Label="文本模块学习率权重"
+                                                          Minimum="{Binding TextLowLrRateMin}"
+                                                          Maximum="{Binding TextLowLrRateMax}"
+                                                          Step="{Binding TextLowLrRateStep}"
+                                                          IsInteger="False"
+                                                          Value="{Binding SovitsTextLowLrRate, Mode=TwoWay}"
+                                                          Visibility="{Binding ShowTextLowLrRate,
+                                                              Converter={StaticResource BoolToVis}}" />
+
+                                    <StackPanel Grid.Column="0"
+                                                Visibility="{Binding ShowLoraRank,
+                                                    Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="LoRA 秩" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="LoraRankCombo" Margin="0,3,0,0"
+                                                  HorizontalAlignment="Left" MinWidth="130"
+                                                  SelectedItem="{Binding SovitsLoraRank}" />
+                                    </StackPanel>
+
+                                    <controls:SliderField Grid.Column="2" Label="保存频率 save_every_epoch"
+                                                          Minimum="1" Maximum="{Binding SovitsSaveEpochMax}" Step="1"
+                                                          Value="{Binding SovitsSaveEveryEpoch, Mode=TwoWay}" />
+                                </Grid>
+
+                                <CheckBox Margin="0,16,0,4" Content="仅保存最新的权重文件以节省硬盘空间"
+                                          IsChecked="{Binding SovitsSaveLatest}" />
+                                <CheckBox Margin="0,4,0,4" Content="在每次保存时间点将最终小模型保存至 weights 文件夹"
+                                          IsChecked="{Binding SovitsSaveEveryWeights}" />
+                                <CheckBox Margin="0,4,0,0" Content="开启梯度检查点节省显存（仅 v3 / v4）"
+                                          IsChecked="{Binding SovitsGradCkpt}"
+                                          Visibility="{Binding ShowGradCkpt,
+                                              Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- GPT 训练 -->
+                    <TabItem Header="GPT 训练">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                           Text="训练语义生成模型，产物写入 GPT_weights_* 目录。必须在 SoVITS 训练完成之后进行。" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:SliderField Grid.Column="0" Label="每张显卡的 batch_size"
+                                                          Minimum="1" Maximum="{Binding GptBatchMax}" Step="1"
+                                                          Value="{Binding GptBatchSize, Mode=TwoWay}" />
+                                    <controls:SliderField Grid.Column="2" Label="总训练轮数 total_epoch"
+                                                          Minimum="{Binding GptEpochMin}"
+                                                          Maximum="{Binding GptEpochMax}" Step="1"
+                                                          Value="{Binding GptTotalEpoch, Mode=TwoWay}" />
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:SliderField Grid.Column="0" Label="保存频率 save_every_epoch"
+                                                          Minimum="1" Maximum="{Binding GptSaveEpochMax}" Step="1"
+                                                          Value="{Binding GptSaveEveryEpoch, Mode=TwoWay}" />
+                                </Grid>
+
+                                <CheckBox Margin="0,16,0,4" Content="仅保存最新的权重文件以节省硬盘空间"
+                                          IsChecked="{Binding GptSaveLatest}" />
+                                <CheckBox Margin="0,4,0,4" Content="在每次保存时间点将最终小模型保存至 weights 文件夹"
+                                          IsChecked="{Binding GptSaveEveryWeights}" />
+                                <CheckBox Margin="0,4,0,0" Content="开启 DPO 训练选项（实验性）"
+                                          IsChecked="{Binding GptDpo}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"
+                          Background="Transparent" />
+
+            <!-- 任务队列 -->
+            <Border Grid.Column="2" Background="{StaticResource PanelBackground}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="4" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="训练队列" FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
+
+                    <StackPanel x:Name="QueueEditPanel" Grid.Row="1" Grid.RowSpan="3">
+                        <StackPanel Style="{StaticResource FieldRow}">
+                            <TextBlock Text="角色名（同时作为实验目录名）" Style="{StaticResource FieldLabel}" />
+                            <TextBox x:Name="CharacterNameBox" Style="{StaticResource FieldBox}" />
+                        </StackPanel>
+
+                        <StackPanel Style="{StaticResource FieldRow}">
+                            <TextBlock Text="语音片段目录" Style="{StaticResource FieldLabel}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="AudioDirBox" Grid.Column="0" Style="{StaticResource FieldBox}" />
+                                <Button Grid.Column="1" Style="{StaticResource GhostButton}" Margin="6,2,0,2"
+                                        Content="浏览…" Click="OnBrowseAudioClick" />
+                            </Grid>
+                        </StackPanel>
+
+                        <WrapPanel Margin="0,6,0,10">
+                            <Button Style="{StaticResource PrimaryButton}" Padding="14,7" Content="加入队列"
+                                    Click="OnAddTaskClick" />
+                            <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="参数应用到选中"
+                                    Click="OnApplyParamsClick"
+                                    ToolTip="把当前参数面板的取值覆盖到选中的任务上。" />
+                            <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="删除"
+                                    Click="OnRemoveTaskClick" />
+                            <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="上移"
+                                    Click="OnMoveUpClick" />
+                            <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="下移"
+                                    Click="OnMoveDownClick" />
+                        </WrapPanel>
+
+                        <CheckBox Content="任务失败后暂停整个队列"
+                                  IsChecked="{Binding StopQueueOnFailure}"
+                                  ToolTip="不勾选则跳过失败的任务继续下一个。" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,4">
+                            <TextBlock Text="实验名冲突时，距今" Style="{StaticResource Muted}" />
+                            <TextBox Width="54" Margin="6,0,6,0" TextAlignment="Center"
+                                     Text="{Binding RecentExperimentDays, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="同名实验在这个天数以内、或由本流水线创建，建议复用现有数据；否则建议清空重建。" />
+                            <TextBlock Text="天以内算最近实验" Style="{StaticResource Muted}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <DataGrid x:Name="QueueGrid" Grid.Row="4" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="*" />
+                            <DataGridTextColumn Header="状态" Binding="{Binding StateText}" Width="66">
+                                <DataGridTextColumn.CellStyle>
+                                    <Style TargetType="DataGridCell"
+                                           BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding State}" Value="Running">
+                                                <Setter Property="Foreground" Value="{StaticResource RunBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="Success">
+                                                <Setter Property="Foreground" Value="{StaticResource OkBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                <Setter Property="Foreground" Value="{StaticResource FailBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.CellStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="阶段" Binding="{Binding Stage}" Width="120" />
+                            <DataGridTemplateColumn Header="进度" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ProgressBar Height="12" Minimum="0" Maximum="1"
+                                                     Value="{Binding Progress, Mode=OneWay}"
+                                                     Background="#1A1C1F" Foreground="{StaticResource AccentBrush}"
+                                                     BorderThickness="0" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="耗时" Binding="{Binding DurationText}" Width="58" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="5" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="队列会严格按顺序执行：一个角色的四个阶段全部完成后，才自动开始下一个。" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
+
+        <!-- 日志 -->
+        <Border Grid.Row="3" Margin="14,0,14,10" Background="{StaticResource PanelBackground}"
+                BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="4" Padding="12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="运行日志" FontSize="15" FontWeight="Bold" Margin="0,0,14,0" />
+                    <CheckBox x:Name="AutoScrollCheck" Content="自动滚动" IsChecked="True" Margin="0,0,14,0" />
+                    <Button Style="{StaticResource GhostButton}" Padding="10,4" Content="清空"
+                            Click="OnClearLogClick" />
+                    <Button Style="{StaticResource GhostButton}" Padding="10,4" Margin="8,0,0,0"
+                            Content="打开日志目录" Click="OnOpenLogDirectoryClick" />
+                </StackPanel>
+
+                <TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.5"
+                         Background="#101214" VerticalContentAlignment="Top"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Auto" />
+            </Grid>
+        </Border>
+
+        <!-- 底部控制 -->
+        <Border Grid.Row="4" Background="{StaticResource PanelBackground}"
+                BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}"
+                            Content="开始训练队列" Click="OnStartQueueClick" />
+                    <Button x:Name="StopButton" Style="{StaticResource GhostButton}" Margin="10,0,0,0"
+                            Content="停止" IsEnabled="False" Click="OnStopQueueClick" />
+                </StackPanel>
+
+                <ProgressBar x:Name="OverallProgress" Grid.Column="1" Height="8" Margin="20,0"
+                             Minimum="0" Maximum="1" Background="#1A1C1F"
+                             Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                             VerticalAlignment="Center" />
+
+                <TextBlock x:Name="StatusText" Grid.Column="2" Style="{StaticResource Muted}"
+                           Text="就绪" MinWidth="220" TextAlignment="Right"
+                           TextTrimming="CharacterEllipsis" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

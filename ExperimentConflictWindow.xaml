@@ -1,0 +1,47 @@
+<Window x:Class="GsvTrainer.ExperimentConflictWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="实验名已存在"
+        Height="540" Width="780"
+        MinHeight="440" MinWidth="620"
+        Background="{StaticResource PageBackground}"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="22">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="HeaderText" Grid.Row="0" FontSize="17" FontWeight="Bold"
+                       TextWrapping="Wrap" Margin="0,0,0,12" />
+
+            <Border Grid.Row="1" Background="{StaticResource PanelBackground}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+                    CornerRadius="4" Padding="14,12">
+                <TextBlock x:Name="DetailText" TextWrapping="Wrap"
+                           FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.5" LineHeight="20" />
+            </Border>
+
+            <Border Grid.Row="2" Margin="0,12,0,0" Background="#3A2A12"
+                    BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                    CornerRadius="4" Padding="14,11">
+                <TextBlock x:Name="RecommendText" TextWrapping="Wrap" LineHeight="20"
+                           Foreground="{StaticResource AccentHover}" />
+            </Border>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button Style="{StaticResource GhostButton}" Content="取消，不改动"
+                        Click="OnCancelClick" />
+                <Button x:Name="RebuildButton" Style="{StaticResource GhostButton}" Margin="10,0,0,0"
+                        Click="OnRebuildClick" />
+                <Button x:Name="ReuseButton" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0"
+                        Click="OnReuseClick" />
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Window>

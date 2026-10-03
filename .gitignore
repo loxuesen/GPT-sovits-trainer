@@ -1,0 +1,19 @@
+# 构建输出
+bin/
+obj/
+
+# 打包产物（可执行文件走 GitHub Release，不进仓库历史）
+dist/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+*.userprefs
+
+# 其它
+*.log
+*.tmp
+Thumbs.db
+desktop.ini

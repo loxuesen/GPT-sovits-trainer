@@ -1,0 +1,5 @@
+# 仓库内统一用 LF，避免在 Windows 上签出后被改成 CRLF 而产生整文件 diff
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
