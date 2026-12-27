@@ -289,6 +289,8 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
                                            Text="训练语义生成模型，产物写入 GPT_weights_* 目录。必须在 SoVITS 训练完成之后进行。" />
+                                <TextBlock x:Name="GptWeightDirText" Style="{StaticResource Muted}"
+                                           TextWrapping="Wrap" Margin="0,-6,0,10" />
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -378,6 +380,13 @@
                             <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="下移"
                                     Click="OnMoveDownClick" />
                         </WrapPanel>
+
+                        <Border x:Name="ApplyParamsHint" Visibility="Collapsed" Margin="0,0,0,8"
+                                Padding="10,5" CornerRadius="3" Background="#163024"
+                                BorderBrush="#2E6B45" BorderThickness="1">
+                            <TextBlock x:Name="ApplyParamsHintText" FontSize="12.5" TextWrapping="Wrap"
+                                       Foreground="{StaticResource OkBrush}" />
+                        </Border>
 
                         <CheckBox Content="任务失败后暂停整个队列"
                                   IsChecked="{Binding StopQueueOnFailure}"

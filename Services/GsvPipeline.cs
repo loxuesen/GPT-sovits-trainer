@@ -134,6 +134,27 @@ public static class GsvPipeline
     public static string ResolveListPath(GsvInstallation install, PipelineSettings settings, string audioDir) =>
         Path.Combine(install.Resolve(settings.AsrOutputDir), Path.GetFileName(TrimSeparators(audioDir)) + ".list");
 
+    /// <summary>GPT 权重的默认保存目录，对应原版 <c>config.py</c> 的 <c>GPT_weight_version2root</c>。</summary>
+    /// <param name="install">已校验的安装目录。</param>
+    /// <param name="version">模型版本。</param>
+    /// <returns>与 WebUI 相同的默认 GPT 权重目录，已解析成绝对路径。</returns>
+    public static string ResolveGptWeightDirectory(GsvInstallation install, GsvVersion version) =>
+        install.Resolve(version.GptWeightRoot);
+
+    /// <summary>算出 GPT 训练结束前最后一个会触发保存的轮次（从 1 开始）。</summary>
+    /// <param name="saveEvery">实际写入配置的保存频率。</param>
+    /// <param name="totalEpoch">总训练轮数。</param>
+    /// <returns>最后一个保存轮次。</returns>
+    /// <remarks>
+    /// s1_train 用 <c>(current_epoch + 1) % save_every_n_epoch == 0</c> 判断是否保存，
+    /// 所以命名的轮次是保存频率的整数倍，不一定是总轮数。
+    /// </remarks>
+    public static int LastGptSaveEpoch(int saveEvery, int totalEpoch)
+    {
+        var every = EffectiveSaveEvery(saveEvery, totalEpoch);
+        return Math.Max(every, totalEpoch / every * every);
+    }
+
     /// <summary>依次跑完四个阶段。</summary>
     /// <param name="context">运行上下文。</param>
     /// <param name="cancellationToken">用于中途停止。</param>
@@ -479,6 +500,7 @@ public static class GsvPipeline
         var settings = task.Settings;
         var expName = task.CharacterName.Trim();
         var expRelative = $"logs/{expName}";
+        var gptWeightDirectory = ResolveGptWeightDirectory(install, version);
 
         var configPath = Path.Combine(install.Root, version.S1ConfigFile.Replace('/', Path.DirectorySeparatorChar));
         var template = File.ReadAllText(configPath);
@@ -493,7 +515,7 @@ public static class GsvPipeline
             ["train.if_save_every_weights"] = YamlLite.Bool(settings.GptSaveEveryWeights),
             ["train.if_save_latest"] = YamlLite.Bool(settings.GptSaveLatest),
             ["train.if_dpo"] = YamlLite.Bool(settings.GptDpo),
-            ["train.half_weights_save_dir"] = YamlLite.Scalar(version.GptWeightRoot),
+            ["train.half_weights_save_dir"] = YamlLite.Scalar(gptWeightDirectory),
             ["train.exp_name"] = YamlLite.Scalar(expName),
             ["pretrained_s1"] = YamlLite.Scalar(version.PretrainedS1),
             ["train_semantic_path"] = YamlLite.Scalar($"{expRelative}/6-name2semantic.tsv"),
@@ -556,6 +578,13 @@ public static class GsvPipeline
         var rendered = BuildGptConfig(context.Install, context.Task, context.Gpu, version, out var batchSize);
         WarnIfSaveEveryAdjusted(context, StageGpt, settings.GptSaveEveryEpoch, settings.GptTotalEpoch);
 
+        // 原版 WebUI 把 GPT 小模型写到 GPT_weights_<版本>；用绝对路径显式指定，
+        // 不依赖子进程的当前目录，也不会写到别处去。
+        var gptWeightDirectory = ResolveGptWeightDirectory(context.Install, version);
+        Directory.CreateDirectory(gptWeightDirectory);
+        var weightsBefore = Directory.EnumerateFiles(gptWeightDirectory, $"{expName}-e*.ckpt")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var tempConfig = Path.Combine(context.Install.TempDir, "gsvtrainer_s1.yaml");
         await File.WriteAllTextAsync(tempConfig, rendered, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         Directory.CreateDirectory(Path.Combine(context.Install.ExpRoot, expName, $"logs_s1_{version.Id}"));
@@ -568,6 +597,7 @@ public static class GsvPipeline
             ]);
 
         context.Log($"[{StageGpt}] 版本 {version.Id}，batch {batchSize}，轮数 {settings.GptTotalEpoch}");
+        context.Log($"[{StageGpt}] GPT 权重保存目录：{gptWeightDirectory}");
         context.Report(StageGpt, "正在启动 GPT 训练", 0.01);
 
         var exitCode = await ExecAsync(
@@ -583,7 +613,52 @@ public static class GsvPipeline
             throw new PipelineStageException(StageGpt, $"训练进程退出码 {exitCode}。");
         }
 
+        VerifyGptWeightsSaved(context, version, expName, weightsBefore);
         context.Report(StageGpt, "GPT 训练完成", 1);
+    }
+
+    /// <summary>GPT 训练进程退出后，核对默认权重目录里是否真的出现了模型。</summary>
+    /// <param name="context">运行上下文。</param>
+    /// <param name="version">模型版本。</param>
+    /// <param name="expName">实验名，也就是权重文件名前缀。</param>
+    /// <param name="weightsBefore">开始训练前目录里已有的 <c>&lt;实验名&gt;-e*.ckpt</c> 快照。</param>
+    /// <exception cref="PipelineStageException">
+    /// 勾选了「导出小模型」但训练结束后默认目录里没有任何 GPT 权重时抛出，避免任务静默显示为已完成。
+    /// </exception>
+    private static void VerifyGptWeightsSaved(
+        PipelineContext context,
+        GsvVersion version,
+        string expName,
+        HashSet<string> weightsBefore)
+    {
+        if (!context.Task.Settings.GptSaveEveryWeights)
+        {
+            context.Log($"[{StageGpt}] 未勾选「导出小模型」，按设置不会向 GPT_weights 写入权重。");
+            return;
+        }
+
+        var directory = ResolveGptWeightDirectory(context.Install, version);
+        var totalEpoch = context.Task.Settings.GptTotalEpoch;
+        var saveEvery = EffectiveSaveEvery(context.Task.Settings.GptSaveEveryEpoch, totalEpoch);
+        var lastEpoch = LastGptSaveEpoch(saveEvery, totalEpoch);
+        var expected = Path.Combine(directory, $"{expName}-e{lastEpoch}.ckpt");
+
+        var fresh = Directory.EnumerateFiles(directory, $"{expName}-e*.ckpt")
+            .Where(path => !weightsBefore.Contains(path))
+            .OrderByDescending(File.GetLastWriteTime)
+            .ToList();
+
+        var actual = fresh.FirstOrDefault() ?? (File.Exists(expected) ? expected : null);
+        if (actual is null)
+        {
+            throw new PipelineStageException(
+                StageGpt,
+                $"训练进程已正常结束，但默认目录里没有生成 GPT 权重：{expected}。"
+                + $"当前设置：总轮数 {totalEpoch}、保存频率 {saveEvery}、导出小模型 开。"
+                + "请检查 GPT_weights 目录的写入权限，以及训练脚本是否真的走到了保存轮次。");
+        }
+
+        context.Log($"[{StageGpt}] GPT 权重已保存：{actual}");
     }
 
     /// <summary>保存频率被收窄时在日志里说明原因，避免用户以为模型丢了。</summary>

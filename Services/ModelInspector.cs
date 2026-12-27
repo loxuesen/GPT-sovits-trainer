@@ -18,7 +18,7 @@ public static class ModelInspector
     /// <returns>版本标识；无法判断时为 <see langword="null"/>。</returns>
     /// <remarks>
     /// SoVITS 权重里存着 <c>config.model.version</c>；GPT 权重没有这个键，
-    /// 但它的 <c>config.train.half_weights_save_dir</c> 是 <c>GPT_weights_v&lt;版本&gt;</c>，可以据此反推。
+    /// 但它的 <c>config.train.half_weights_save_dir</c> 以 <c>GPT_weights_v&lt;版本&gt;</c> 结尾，可以据此反推。
     /// </remarks>
     public static async Task<string?> DetectVersionAsync(
         GsvInstallation install,

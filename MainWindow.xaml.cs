@@ -57,6 +57,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<TrainingTask> _queue;
     private readonly QueueRunner _runner = new();
     private readonly DispatcherTimer _uiTimer;
+    private readonly DispatcherTimer _applyHintTimer;
 
     private GpuProbeResult _gpu = GpuProbeResult.Unavailable(null);
     private bool _initializing = true;
@@ -106,6 +107,13 @@ public partial class MainWindow : Window
         _uiTimer.Tick += (_, _) => RefreshRunningTask();
         _uiTimer.Start();
 
+        _applyHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        _applyHintTimer.Tick += (_, _) =>
+        {
+            _applyHintTimer.Stop();
+            ApplyParamsHint.Visibility = Visibility.Collapsed;
+        };
+
         Loaded += async (_, _) => await ProbeGpuAsync().ConfigureAwait(true);
         Closing += OnClosing;
     }
@@ -151,7 +159,12 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- 参数面板
 
-    private void UpdateVersionSummary() => VersionSummaryText.Text = _settings.VersionSummary;
+    private void UpdateVersionSummary()
+    {
+        VersionSummaryText.Text = _settings.VersionSummary;
+        GptWeightDirText.Text =
+            $"GPT 权重默认保存位置（与原版 WebUI 一致）：{GsvPipeline.ResolveGptWeightDirectory(_install, GsvVersions.Get(_settings.Version))}";
+    }
 
     /// <summary>截图调试用：展开几个下拉框，把它们的弹窗内容交出来。</summary>
     /// <returns>名称与弹窗根元素；模板尚未应用时列表为空。</returns>
@@ -192,6 +205,13 @@ public partial class MainWindow : Window
         {
             QueueGrid.SelectedIndex = 0;
         }
+    }
+
+    /// <summary>截图调试用：显示「当前设置已应用到选中任务」的提示，核对样式与排版。</summary>
+    internal void ShowApplyHintForCapture()
+    {
+        var name = _queue.Count > 0 ? _queue[0].CharacterName : "示例角色";
+        ShowApplyHint($"当前设置已应用到选中任务「{name}」");
     }
 
     /// <summary>截图调试用：往运行日志里灌文本，让滚动条出现在渲染结果里。</summary>
@@ -420,6 +440,17 @@ public partial class MainWindow : Window
 
         task.Settings = _settings.Clone();
         Persist();
+        ShowApplyHint($"当前设置已应用到选中任务「{task.CharacterName}」");
+    }
+
+    /// <summary>显示「当前设置已应用到选中任务」的提示，几秒后自动收起。</summary>
+    /// <param name="message">提示文本。</param>
+    private void ShowApplyHint(string message)
+    {
+        ApplyParamsHintText.Text = message;
+        ApplyParamsHint.Visibility = Visibility.Visible;
+        _applyHintTimer.Stop();
+        _applyHintTimer.Start();
     }
 
     // ---------------------------------------------------------------- 运行队列

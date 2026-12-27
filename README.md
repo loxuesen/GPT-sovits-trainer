@@ -94,11 +94,23 @@ dotnet build
 「角色名 + 语音片段目录 → 加入队列」，参数以加入那一刻的取值为准存进任务，之后改面板不会影响已排队的任务。
 
 - 队列严格按顺序执行，一个角色的四个阶段全部完成后才自动开始下一个。
+- 选中队列任务后点「参数应用到选中」会用当前面板的值覆盖它；成功后在按钮下方显示
+  「当前设置已应用到选中任务「角色名」」，4 秒后自动收起。
 - 已成功的任务会被跳过，方便中途停止后继续。
 - 单个任务失败时，默认继续下一个；勾选「失败后暂停队列」则整队停下。该开关在每个任务的参数快照里。
 - 每个任务的完整日志写在 `%APPDATA%\GSVTrainer\logs\`。
 - **队列执行期间参数面板与队列编辑按钮会置灰**：队列在启动时对任务列表取快照，运行中改参数或增删任务都不会影响本次执行，锁掉可以避免误以为改动生效了。
 - **保存频率大于总轮数时会自动收窄**并在开始前提示。两个训练脚本都按 `(epoch + 1) % save_every == 0` 决定是否保存，保存频率大于总轮数时这个条件永不成立，训练跑完了却一个模型都不会写。原版 WebUI 也有这个坑。
+
+### GPT 权重保存在哪
+
+和原版 WebUI 一致：GPT 的小模型写到 `<安装目录>\GPT_weights_<版本>\<实验名>-e<轮次>.ckpt`
+（v2ProPlus 就是 `GPT_weights_v2ProPlus`）。程序把 `half_weights_save_dir` 显式设成这个绝对目录，
+训练前建好它，GPT 进程退出后核对默认目录里确实出现了新权重，并把完整路径写进任务日志。
+
+如果进程正常退出却没有产出文件（例如关掉了「在每次保存时间点将最终小模型保存至 weights 文件夹」），
+任务不会静默显示「已完成」：勾了小模型导出却找不到文件会直接报错并给出期望路径。
+保存频率大于总轮数时仍会先收窄到总轮数（见上），保证最后一轮一定落盘。`--selftest` 会打印六个版本的默认目录。
 
 ### 实验名冲突
 
@@ -322,6 +334,11 @@ training by hand.
   graphics never appear and multi-GPU machines get every card selected.
 - **Exposes every training parameter** with the same ranges and steps as the original sliders.
 - **Task queue.** Characters run one after another; a finished task starts the next automatically.
+- **Apply settings to a selected task** from the panel; a confirmation ("当前设置已应用到选中任务「…」")
+  appears under the buttons and hides after four seconds.
+- **GPT weights land in WebUI's default directory** (`<install>\GPT_weights_<version>`). The app sets the
+  same absolute `half_weights_save_dir`, creates it before training, then verifies the exported
+  `<experiment>-e<epoch>.ckpt` exists and logs its full path. A claimed export with no file fails loudly.
 - **Parameters lock while a queue runs**, so an in-flight job cannot be edited by accident.
 - **Experiment name conflicts** are surfaced with the folder's age, whether this app created it,
   and what it already contains — then you choose to reuse the dataset or rebuild from scratch.

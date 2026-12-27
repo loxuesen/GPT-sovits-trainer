@@ -103,6 +103,19 @@ public static class SelfTest
         Line();
         Line($"[配置生成] 产物目录：{scratch}");
         Line();
+        Line("[GPT 权重保存] 默认目录与原版 WebUI 的 GPT_weight_version2root 一致");
+        foreach (var version in GsvVersions.All)
+        {
+            var directory = GsvPipeline.ResolveGptWeightDirectory(install, version);
+            var expected = Path.Combine(install.Root, version.GptWeightRoot);
+            var same = string.Equals(Path.GetFullPath(directory), Path.GetFullPath(expected), StringComparison.OrdinalIgnoreCase);
+            Line($"  {version.Id,-11} {directory} → {(same ? "一致" : "不一致")}");
+        }
+
+        Line($"  保存频率 5 / 总轮数 4 → 实际保存频率 {GsvPipeline.EffectiveSaveEvery(5, 4)}，最后保存轮次 {GsvPipeline.LastGptSaveEpoch(5, 4)}");
+        Line($"  保存频率 20 / 总轮数 50 → 实际保存频率 {GsvPipeline.EffectiveSaveEvery(20, 50)}，最后保存轮次 {GsvPipeline.LastGptSaveEpoch(20, 50)}");
+
+        Line();
         Line("[任务校验] 用一个不存在的语音目录触发校验，确认错误信息可读。");
         try
         {

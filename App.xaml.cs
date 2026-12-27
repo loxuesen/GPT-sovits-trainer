@@ -85,12 +85,13 @@ public partial class App : Application
             ? string.Join(' ', args[1..])
             : Path.Combine(Path.GetTempPath(), "gsvtrainer-report.txt");
 
-        if (mode is "--screenshot" or "--screenshot-dropdown" or "--screenshot-locked")
+        if (mode is "--screenshot" or "--screenshot-dropdown" or "--screenshot-locked" or "--screenshot-hint")
         {
             StartScreenshotMode(
                 target,
                 captureDropDown: mode == "--screenshot-dropdown",
-                locked: mode == "--screenshot-locked");
+                locked: mode == "--screenshot-locked",
+                hint: mode == "--screenshot-hint");
             return;
         }
 
@@ -139,7 +140,8 @@ public partial class App : Application
     /// <param name="target">PNG 输出路径。</param>
     /// <param name="captureDropDown">是否额外展开下拉框，并各自渲染成单独的 PNG。</param>
     /// <param name="locked">是否先切到「队列执行中」的参数锁定状态。</param>
-    private void StartScreenshotMode(string target, bool captureDropDown, bool locked)
+    /// <param name="hint">是否显示「已应用到选中任务」的提示。</param>
+    private void StartScreenshotMode(string target, bool captureDropDown, bool locked, bool hint = false)
     {
         var install = GsvLocator.Locate();
         if (install is null)
@@ -171,6 +173,10 @@ public partial class App : Application
             // 灌一些日志，好让滚动条出现在渲染结果里，便于核对样式。
             preview.FillLogForCapture(60);
             preview.SelectFirstTaskForCapture();
+            if (hint)
+            {
+                preview.ShowApplyHintForCapture();
+            }
 
             if (!captureDropDown)
             {
